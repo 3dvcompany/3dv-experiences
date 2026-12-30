@@ -113,10 +113,14 @@ function depthPre(ON){gl.useProgram(ptp);gl.enable(gl.DEPTH_TEST);gl.depthFunc(g
  ON.forEach(({o,Mm})=>{if(!(o.ly&4))return;gl.uniformMatrix4fv(PU("M"),false,Mm);(o.sub||[o]).forEach(q=>{const n=q.pc?gcnt(q):0;if(!n)return;gl.bindBuffer(gl.ARRAY_BUFFER,q.pb);att(PA.ps);gl.vertexAttribPointer(PA.ps,3,gl.FLOAT,false,28,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,q.pi);gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,0)})});
  gl.colorMask(true,true,true,true);gl.disable(gl.POLYGON_OFFSET_FILL);gl.disable(gl.DEPTH_TEST);gl.useProgram(pr)}
 // Home view: fit the bounding box of all visible, scaled and rotated attractors (robust 0.5%-99.5% bounds) with a 15% margin.
-function fit(){if(!st.exp)navd();let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
- st.sys.forEach(o=>{if(!o.on)return;const M=rotS(T[o.type].ax,o.ang,Math.pow(10,o.v)),b=o.bb;
+function bounds(){let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
+ st.sys.forEach(o=>{if(!o.on||!o.bb)return;const M=rotS(T[o.type].ax,o.ang,Math.pow(10,o.v)),b=o.bb;
   for(let i=0;i<8;i++){const p=[b[i&1],b[2+(i>>1&1)],b[4+(i>>2&1)]];for(let k=0;k<3;k++){const c=M[k]*p[0]+M[4+k]*p[1]+M[8+k]*p[2];lo[k]=Math.min(lo[k],c);hi[k]=Math.max(hi[k],c)}}});
- if(lo[0]>hi[0])return;st.tg=lo.map((l,k)=>(l+hi[k])/2);R=Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/2||1;
+ return lo[0]>hi[0]?null:{lo,hi,R:Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/2||1}}
+// measure the shown models without moving the camera (players open on a saved view, so fit() never runs there)
+function measure(){const b=bounds();if(b){R=b.R;dirty=true}}
+function fit(){if(!st.exp)navd();const bb=bounds();
+ if(!bb)return;const{lo,hi}=bb;st.tg=lo.map((l,k)=>(l+hi[k])/2);R=bb.R;
  const F=frameRect(),sp=sPx(),f=Math.min(2*Math.atan(F.h/(2*sp)),2*Math.atan(F.w/(2*sp)));
  st.dist=R/Math.sin(f/2)*1.15*(st.keep?Math.tan(fovL(st.lens)/2)/Math.tan(fovL(50)/2):1);dirty=true}
 function size(){const f=st.crop?frameRect():{x:0,y:0,w:innerWidth,h:innerHeight};dpr=Math.min(devicePixelRatio||1,2)*st.recK;W=cv.width=Math.round(f.w*dpr);H=cv.height=Math.round(f.h*dpr);const S=cv.style;S.left=f.x+"px";S.top=f.y+"px";S.width=f.w+"px";S.height=f.h+"px";frUI();dirty=true}
@@ -241,7 +245,7 @@ if(innerWidth<700)$("#panel").classList.add("hide");else $("#bgb").classList.add
 // camera input: orbit (left), pan (middle/right/shift, two fingers), zoom (wheel/pinch)
 function pan(dx,dy){navd();const k=2*Math.tan(fy()/2)*effD()/innerHeight,sy=Math.sin(st.yaw),cy=Math.cos(st.yaw),sp=Math.sin(st.pitch),cp=Math.cos(st.pitch),r=[-sy,cy,0],u=[-sp*cy,-sp*sy,cp];
  for(let i=0;i<3;i++)st.tg[i]+=-r[i]*dx*k+u[i]*dy*k;dirty=true}
-const ptr=new Map(),zoom=f=>{navd();st.dist=Math.max(R*.3,Math.min(R*12,st.dist*f));dirty=true};
+const ptr=new Map(),zoom=f=>{if(!isFinite(f)||f<=0)return;navd();const lo=Math.min(R*.3,st.dist),hi=Math.max(R*12,st.dist);st.dist=Math.max(lo,Math.min(hi,st.dist*f));dirty=true};
 cv.addEventListener("contextmenu",e=>e.preventDefault());
 cv.addEventListener("pointerdown",e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}ptr.set(e.pointerId,[e.clientX,e.clientY])});
 ["pointerup","pointercancel"].forEach(n=>cv.addEventListener(n,e=>ptr.delete(e.pointerId)));
@@ -250,7 +254,8 @@ cv.addEventListener("pointermove",e=>{const p=ptr.get(e.pointerId);if(!p)return;
  else if(ptr.size==2){const o=[...ptr.values()];ptr.set(e.pointerId,[e.clientX,e.clientY]);const n=[...ptr.values()],d0=Math.hypot(o[0][0]-o[1][0],o[0][1]-o[1][1]),d1=Math.hypot(n[0][0]-n[1][0],n[0][1]-n[1][1]);
   if(d0&&d1)zoom(d0/d1);pan((n[0][0]+n[1][0]-o[0][0]-o[1][0])/2,(n[0][1]+n[1][1]-o[0][1]-o[1][1])/2)}
  ptr.set(e.pointerId,[e.clientX,e.clientY])});
-cv.addEventListener("wheel",e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});
+cv.addEventListener("wheel",e=>{e.preventDefault();let d=e.deltaY*(e.deltaMode==1?33:e.deltaMode==2?innerHeight:1);if(e.ctrlKey)d*=8;zoom(Math.exp(Math.max(-1,Math.min(1,d*.001))))},{passive:false});
+{let gs=1;cv.addEventListener("gesturestart",e=>{e.preventDefault();gs=1},{passive:false});cv.addEventListener("gesturechange",e=>{e.preventDefault();if(e.scale>0){zoom(gs/e.scale);gs=e.scale}},{passive:false});cv.addEventListener("gestureend",e=>e.preventDefault(),{passive:false})}
 // ---- export, libraries, presets, share ----
 const SK=["pal","grad","c1","c2","rot","bgt","bgs","bgx","bgy","grOn","grK","grS","grZ","grC","grM","glOn","glS","glZ","glM","glC","lens","keep","yaw","pitch","dist","tg","units","adv","pneck","pfloor","fa","fp","fo","fg","fk","psize","psamp","psides","psm"];
 const nn=(a,b,c)=>{for(const v of[a,b])if(v!==undefined&&v!==null&&v!==""&&isFinite(+v))return+v;return c};
@@ -1051,7 +1056,7 @@ if(PIECE){(function(){const Q=PIECE,esc=v=>String(v??"").replace(/[&<>"]/g,c=>({
  const okList=(lst,all)=>lst=="all"||lst===true?all:Array.isArray(lst)?all.filter(x=>lst.includes(x)):[];
  const cur=()=>M[mi],curAn=()=>Object.keys(st.an).find(k=>st.an[k]);
  const pl=()=>{const b=$("#pplay");if(!b)return;b.textContent=st.play?"Pause":"Play";b.setAttribute("aria-label",st.play?"Pause":"Play")};
- const start=()=>{const m=cur();try{applyState(m.state)}catch(e){}st.an={...(m.an||{})};st.asp=m.asp||1;ph=0;syncAn();rebuildPipes(true);dirty=true};
+ const start=()=>{const m=cur();try{applyState(m.state)}catch(e){}measure();st.an={...(m.an||{})};st.asp=m.asp||1;ph=0;syncAn();rebuildPipes(true);dirty=true};
  const DLN={png:"Image · PNG, 2160 px",stl:"3D print file · STL",obj:"3D model with colour · OBJ",glb:"3D model · GLB",usdz:"AR model · USDZ"};
  function files(){const m=cur(),dl=(m.dl||[]).filter(k=>DLN[k]),nm=expTag(Q.name)+"_"+expTag(m.title||"model")+(m.edition?"_"+expTag(m.edition):"");
   dlg('<h3>'+esc(m.title||Q.name)+'</h3>'+(m.note?'<p class="pnote">'+esc(m.note)+'</p>':'')+
