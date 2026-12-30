@@ -1063,8 +1063,21 @@ if(PIECE){(function(){const Q=PIECE,esc=v=>String(v??"").replace(/[&<>"]/g,c=>({
    (dl.length?'<div class="pdl">'+dl.map(k=>'<button class="btn" data-k="'+k+'">'+DLN[k]+'</button>').join("")+'</div>':'<p class="pnote">No files are offered for this model.</p>')+
    (Q.licence?'<p class="plic">'+esc(Q.licence)+'</p>':'')+'<small class="pver">Pivotal engine '+esc(Q.engine||PVT_ENGINE)+'</small>');
   document.querySelectorAll(".pdl .btn").forEach(b=>b.onclick=async()=>{const k=b.dataset.k,u=(((ph/TAU)%1)+1)%1;b.disabled=true;toast("Preparing "+DLN[k].split(" · ")[0].toLowerCase()+"…");await new Promise(r=>setTimeout(r,30));
-   try{let d;if(k=="png"){const F=frameRect(),a=F.w/F.h,L=2160,w=Math.round(a>=1?L:L*a),h=Math.round(a>=1?L/a:L);d=await snap(w,h,false,"image/png");await saveFile(nm+"_"+String(Math.round(u*10000)).padStart(4,"0")+".png",d)}
+   try{let d;if(k=="png"){const F=frameRect(),a=F.w/F.h,L=2160,w=Math.round(a>=1?L:L*a),h=Math.round(a>=1?L/a:L);d=await snap(w,h,false,"image/png");const fn=nm+"_"+String(Math.round(u*10000)).padStart(4,"0")+".png";
+     if(TOUCH&&navigator.canShare){const f=new File([d],fn,{type:"image/png"});if(navigator.canShare({files:[f]})){await photo(f);b.disabled=false;return}}await saveFile(fn,d)}
+    else if(k=="usdz"&&IOS){rebuildPipes(true);d=await usdz();arOpen(d,nm+".usdz")}
     else{rebuildPipes(true);d=k=="stl"?stl(1):k=="obj"?obj(1):k=="glb"?glb():await usdz();await saveFile(nm+"."+k,d)}}catch(e){toast("Could not make that file")}b.disabled=false})}
+ // phones: images go to the share sheet ("Save Image" puts them in Photos); iPhone/iPad open USDZ straight in AR Quick Look
+ const TOUCH=matchMedia("(pointer:coarse)").matches;
+ async function photo(f){const share=()=>navigator.share({files:[f]});
+  try{await share();return}catch(e){if(e&&e.name=="AbortError")return}
+  const u=URL.createObjectURL(f);dlg('<h3>Your image is ready</h3><img src="'+u+'" alt="" style="display:block;width:100%;max-height:52vh;object-fit:contain;border-radius:10px;margin:4px 0 12px;background:#0000000d"><div class="pdl"><button class="btn" id="psave">Save to Photos</button></div><p class="pnote" style="margin-top:10px">Tap Save to Photos, then choose Save Image. You can also press and hold the picture.</p>');
+  $("#psave").onclick=()=>share().catch(()=>{})}
+ function arOpen(d,fn){const u=URL.createObjectURL(new Blob([d],{type:"model/vnd.usdz+zip"})),mk=()=>{const a=document.createElement("a"),i=document.createElement("img");a.rel="ar";a.href=u;i.src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";i.alt="";i.width=1;i.height=1;i.style.cssText="width:1px;height:1px;opacity:0;position:absolute";a.appendChild(i);return a};
+  const a=mk();a.style.display="none";document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1000);
+  dlg('<h3>See '+esc(cur().title||Q.name)+' in your space</h3><p class="pnote">If AR did not open, tap below. Move your phone slowly to find a surface.</p><div class="pdl" id="parw"></div>');
+  const b=mk();b.className="btn";b.id="par";b.style.cssText="display:flex;align-items:center;text-decoration:none;color:inherit;position:relative;font-weight:700";b.appendChild(document.createTextNode("View in AR"));$("#parw").appendChild(b);
+  const s=document.createElement("button");s.className="btn";s.textContent="Save the USDZ file";s.onclick=()=>saveFile(fn,d);$("#parw").appendChild(s)}
  function render(){const m=cur(),pals=okList(m.pal,P.map(p=>p[0])),ans=okList(m.ans,Object.keys(EXP_AN).filter(k=>k!="bloom"||st.sys.some(o=>o.on&&T[o.type].fl)&&(!m.geo||geoHasBloom()))),a=curAn(),
    t0=Math.min(.9999,Math.max(0,hp("t")||0));
   bar.innerHTML=(Q.back?'<a class="btn" id="pback" href="'+esc(Q.back)+'">‹ Back</a>':'')+'<button class="btn" id="pplay"></button><input type="range" id="pph" min="0" max="1" step="0.0005" value="'+t0+'" aria-label="Moment in the loop">'+
