@@ -1064,19 +1064,19 @@ if(PIECE){(function(){const Q=PIECE,esc=v=>String(v??"").replace(/[&<>"]/g,c=>({
    t0=Math.min(.9999,Math.max(0,hp("t")||0));
   bar.innerHTML=(Q.back?'<a class="btn" id="pback" href="'+esc(Q.back)+'">‹ Back</a>':'')+'<button class="btn" id="pplay"></button><input type="range" id="pph" min="0" max="1" step="0.0005" value="'+t0+'" aria-label="Moment in the loop">'+
    (pals.length>1?'<select id="ppal" aria-label="Colourway"><option value="-1">Original</option>'+pals.map(n=>{const i=P.findIndex(p=>p[0]==n);return'<option value="'+i+'">'+esc(n)+'</option>'}).join("")+'</select>':'')+
-   (ans.length>1?'<select id="pan" aria-label="Animation">'+ans.map(k=>'<option value="'+k+'"'+(k==a?" selected":"")+'>'+EXP_AN[k]+'</option>').join("")+'</select>':'')+
+   (ans.length>1?'<select id="pan" aria-label="Animation">'+(a?'':'<option value="" selected>Still</option>')+ans.map(k=>'<option value="'+k+'"'+(k==a?" selected":"")+'>'+EXP_AN[k]+'</option>').join("")+'</select>':'')+
    '<button class="btn" id="pfiles">'+((m.dl||[]).length?"Files":"About")+'</button><small id="phint">Drag to turn · scroll or pinch to zoom · Home resets</small>';
   pl();$("#pplay").onclick=()=>{st.play=!st.play;pl();dirty=true};
   $("#pph").oninput=e=>{drag=true;const c=((ph%TAU)+TAU)%TAU;stepAnim(+e.target.value*TAU-c);st.play=false;pl();dirty=true};$("#pph").onchange=()=>{drag=false};
   if($("#ppal"))$("#ppal").onchange=e=>{const v=+e.target.value;if(v<0){const s=cur().state,cam=["yaw","pitch","dist","tg"].map(k=>Array.isArray(st[k])?[...st[k]]:st[k]);try{applyState(s)}catch(x){}["yaw","pitch","dist","tg"].forEach((k,j)=>st[k]=cam[j]);st.an={...(cur().an||{})};syncAn();rebuildPipes(true)}else{setPal(v);rebuildPipes(true)}dirty=true};
-  if($("#pan"))$("#pan").onchange=e=>{st.an={[e.target.value]:true};syncAn();st.play=true;pl()};
+  if($("#pan"))$("#pan").onchange=e=>{const v=e.target.value;st.an=v?{[v]:true}:{};syncAn();st.play=!!v;pl();dirty=true};
   $("#pfiles").onclick=files;
   document.querySelectorAll("#ptabs .btn").forEach(b=>{const on=+b.dataset.i==mi;b.classList.toggle("on",on);b.setAttribute("aria-selected",on)});
   document.title=(m.title&&M.length>1?m.title+" · ":"")+Q.name+(m.edition&&M.length==1?" · No. "+m.edition:"")}
  let seq=0;
  async function open(i,keepT){const my=++seq;mi=i;document.querySelectorAll("#ptabs .btn").forEach(b=>{const on=+b.dataset.i==i;b.classList.toggle("on",on);b.setAttribute("aria-selected",on)});
   if(M[i].geo&&!(GL[i]&&GL[i].done)){document.body.classList.add("ploading");try{await geoLoad(i);GL[i].done=true}catch(e){document.body.classList.remove("ploading");toast("This model could not be loaded");return}document.body.classList.remove("ploading");if(my!=seq)return}
-  start();render();const t0=keepT?Math.min(.9999,Math.max(0,hp("t")||0)):0;if(t0){stepAnim(t0*TAU);st.play=false}else st.play=true;pl();
+  start();render();const t0=keepT?Math.min(.9999,Math.max(0,hp("t")||0)):0;if(t0){stepAnim(t0*TAU);st.play=false}else st.play=!!curAn();pl();
   if(!keepT)try{history.replaceState(null,"",M.length>1?"#m="+(i+1):location.pathname+location.search)}catch(e){}}
  document.querySelectorAll("#ptabs .btn").forEach(b=>b.onclick=()=>{if(+b.dataset.i!=mi)open(+b.dataset.i)});
  open(mi,true).then(()=>M.forEach((m,i)=>{if(i!=mi)setTimeout(()=>geoLoad(i).then(()=>{GL[i].done=true}).catch(()=>{}),400*(i+1))}));
