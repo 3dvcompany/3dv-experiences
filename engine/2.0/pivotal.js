@@ -98,8 +98,6 @@ function draw(){gl.disable(gl.CULL_FACE);gl.viewport(0,0,W,H);gl.clearColor(0,0,
  gl.uniform1f(U("D"),D);gl.uniform1f(U("R"),R);gl.uniform1f(U("rev"),ao.rev);gl.uniform2f(U("res"),W/2,H/2);const sMM=mmScale();
  // Solids (pipes, ribbons) render as one clean skin: a depth pass finds the nearest surface of every solid in the scene, then only that surface is shaded, once.
  // So transparency never shows back walls, internal caps, segment overlaps or where parts meet. Order: points and curves, then solids over them, then wires.
- // riding inside: walls facing away from the camera are skipped, so you see out through your own ribbon or tube
- if(RC&&st.an.inside){gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT)}
  const ON=[];st.sys.forEach((o,i)=>{if(o.on)ON.push({o,i,Mm:rotS(T[o.type].ax,o.ang,Math.pow(10,o.v)*ao.sc)})});
  if(st.glOn&&st.glS>0&&!st.noGlow){glEnsure();gl.bindFramebuffer(gl.FRAMEBUFFER,glw.fA);gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(pr);gl.enable(gl.BLEND);scenePasses(ON,sMM);glBlur();gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(pr);gl.enable(gl.BLEND);scenePasses(ON,sMM);glComposite()}else scenePasses(ON,sMM);
  groundsPass();gl.useProgram(pr)}
@@ -135,7 +133,7 @@ function stepAnim(d){const a=st.an;ph+=d;
  ao.rev=a.grow?(u<.4?u/.4:u<.6?1:(1-u)/.4):2;
  st.sys.forEach(o=>{if(o.eg&&o.eg.dah){if(a.bloom&&o.on)dahAnim(o);else dahStatic(o)}});
  if(d&&Object.values(a).some(Boolean))dirty=true}
-function tick(dt){if(rec&&rec.manual)return;stepAnim(st.play?dt*.6*st.asp:0);if(rec&&rec.loop&&ph>=6.2832)stopRec()}
+function tick(dt){if(rec&&rec.manual)return;stepAnim(st.play?dt*.6*st.asp*(st.an.inside?.3:1):0);if(rec&&rec.loop&&ph>=6.2832)stopRec()}
 let animBase=null;
 function navd(){if(!Object.values(st.an).some(Boolean))animBase=null}
 const snapView=()=>({yaw:st.yaw,pitch:st.pitch,dist:st.dist,tg:[...st.tg],angs:st.sys.map(o=>o.ang)});
@@ -869,20 +867,33 @@ $("#slot").addEventListener("click",e=>{const o=st.sys[st.cur];if(!o||!T[o.type]
  if(sg)setLu(o,+sg.parentNode.dataset.lk,+sg.dataset.lv);else if(b){const k=b.dataset.lvv;setLu(o,0,k=="r"?1+Math.floor(Math.random()*9999):o.p[0]+ +k)}});
 $("#slot").addEventListener("change",e=>{const o=st.sys[st.cur];if(e.target.id=="lvn"&&o&&T[o.type].lu)setLu(o,0,+e.target.value)});
 // ---- Ride: the camera travels along the model's own path and loops seamlessly ----
-// Ride inside: the true centre line, found by slicing the model's own mesh at every rail point and taking the middle of each section
-function secCenters(o,rail){const pm=o.pm||(o.sub&&o.sub[0]&&o.sub[0].pm);if(!pm||!pm.vb)return null;const vb=pm.vb,nv=vb.length/7,N=rail.length/3;if(N<4||!nv)return null;
+// Ride inside: the true centre line. From each rail point, rays go out across the section (both ways through the thickness, then the width) to the model's own walls;
+// the camera point moves to the middle of each pair of walls. Only the nearest walls count, so a neighbouring loop passing close by never pulls the line off centre.
+// Swept models (ribbons, tubes) are built ring by ring: each ring of vertices is one closed cross-section, so its centre is exactly the middle of the shape there.
+function ringCenters(pm){const vb=pm.vb,ib=pm.ib,nv=vb.length/7;if(!ib||ib.length<6||ib[0]!==0||ib[1]!==1)return null;const rs=ib[2];if(rs<3||rs>4096)return null;const S=Math.floor(nv/rs);if(S<8)return null;
+ const C=[];for(let j=0;j<S;j++){const c=[0,0,0];for(let q=0;q<rs;q++){const v=j*rs+q;c[0]+=vb[7*v];c[1]+=vb[7*v+1];c[2]+=vb[7*v+2]}C.push(c.map(x=>x/rs))}
+ const d=[];for(let j=1;j<S;j++)d.push(Math.hypot(C[j][0]-C[j-1][0],C[j][1]-C[j-1][1],C[j][2]-C[j-1][2]));const so=[...d].sort((x,y)=>x-y),med=so[so.length>>1];if(!(med>0)||so[so.length-1]>4*med)return null;
+ const e=C[S-1],f=C[0];if(Math.hypot(e[0]-f[0],e[1]-f[1],e[2]-f[2])<med*.25)C.pop();return C}
+function secCenters(o,rail){const pm=o.pm||(o.sub&&o.sub[0]&&o.sub[0].pm);if(!pm||!pm.vb||!pm.ib)return null;{const RC0=ringCenters(pm);if(RC0)return RC0}const vb=pm.vb,ib=pm.ib,N=rail.length/3;if(N<4)return null;
  const R=i=>[rail[3*((i+N)%N)],rail[3*((i+N)%N)+1],rail[3*((i+N)%N)+2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],nz=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)},cr=(u,v)=>[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
- let L=0;for(let i=1;i<N;i++)L+=Math.hypot(...sub(R(i),R(i-1)));const sp=L/(N-1);
- // section size: from the model's own widths where it has them, else from how far the mesh sits from the rail
- let rad=0;if(o.eg&&o.eg.W){const k=o.eg.k||1;for(let i=0;i<o.eg.W.length;i++)rad=Math.max(rad,k*Math.hypot(o.eg.W[i]/2,o.eg.H[i]))}if(!rad)rad=(o.eg&&o.eg.dia)||sp*8;rad*=1.35;
- const cs=rad,G=new Map(),key=(x,y,z)=>x+","+y+","+z;for(let j=0;j<nv;j++){const k=key(Math.floor(vb[7*j]/cs),Math.floor(vb[7*j+1]/cs),Math.floor(vb[7*j+2]/cs));let a=G.get(k);if(!a)G.set(k,a=[]);a.push(j)}
- const out=[];for(let i=0;i<N;i++){const r=R(i),t=nz(sub(R(i+1),R(i-1))),ax=nz(cr(t,Math.abs(t[2])<.9?[0,0,1]:[1,0,0])),ay=cr(t,ax);let best=null;
-  for(const h of[.6,1.5,4]){let n=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;const gx=Math.floor(r[0]/cs),gy=Math.floor(r[1]/cs),gz=Math.floor(r[2]/cs);
-   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++){const L2=G.get(key(gx+a,gy+b,gz+c));if(!L2)continue;for(const j of L2){const d=[vb[7*j]-r[0],vb[7*j+1]-r[1],vb[7*j+2]-r[2]];if(Math.abs(dot(d,t))>h*sp||Math.hypot(...d)>rad)continue;const px=dot(d,ax),py=dot(d,ay);x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);n++}}
-   if(n>=6){const mx=(x0+x1)/2,my=(y0+y1)/2;best=[0,1,2].map(q=>r[q]+ax[q]*mx+ay[q]*my);break}}
-  out.push(best||r)}
- // smooth out the small steps between neighbouring sections
- const S=out.map((_,i)=>{const a=[0,0,0];for(let d=-3;d<=3;d++){const p=out[(i+d+N)%N];a[0]+=p[0];a[1]+=p[1];a[2]+=p[2]}return a.map(x=>x/7)});return S}
+ const g=o.eg||{},k=g.k||1;let rad=0;if(g.W)for(let i=0;i<g.W.length;i++)rad=Math.max(rad,k*Math.hypot(g.W[i]/2,g.H[i]));if(!rad)rad=(g.dia||0)||1;rad*=1.6;
+ // triangles bucketed in a grid so each ray only tests the walls around it
+ const cs=rad/2,G=new Map(),key=(x,y,z)=>x*73856093^y*19349663^z*83492791;
+ for(let t=0;t<ib.length;t+=3){let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let q=0;q<3;q++){const v=ib[t+q];for(let c=0;c<3;c++){const x=vb[7*v+c];if(x<lo[c])lo[c]=x;if(x>hi[c])hi[c]=x}}
+  for(let x=Math.floor(lo[0]/cs);x<=Math.floor(hi[0]/cs);x++)for(let y=Math.floor(lo[1]/cs);y<=Math.floor(hi[1]/cs);y++)for(let z=Math.floor(lo[2]/cs);z<=Math.floor(hi[2]/cs);z++){const kk=key(x,y,z);let a=G.get(kk);if(!a)G.set(kk,a=[]);a.push(t)}}
+ const near=p=>{const s=new Set(),gx=Math.floor(p[0]/cs),gy=Math.floor(p[1]/cs),gz=Math.floor(p[2]/cs),r=Math.ceil(rad/cs);for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)for(let c=-r;c<=r;c++){const L=G.get(key(gx+a,gy+b,gz+c));if(L)for(const t of L)s.add(t)}return s};
+ const V=(i,c)=>vb[7*i+c];
+ function cast(p,d,T){let best=1e9;for(const t of T){const a0=ib[t],b0=ib[t+1],c0=ib[t+2],ax=V(a0,0),ay=V(a0,1),az=V(a0,2),e1x=V(b0,0)-ax,e1y=V(b0,1)-ay,e1z=V(b0,2)-az,e2x=V(c0,0)-ax,e2y=V(c0,1)-ay,e2z=V(c0,2)-az,
+   px=d[1]*e2z-d[2]*e2y,py=d[2]*e2x-d[0]*e2z,pz=d[0]*e2y-d[1]*e2x,det=e1x*px+e1y*py+e1z*pz;if(det>-1e-14&&det<1e-14)continue;const iv=1/det,tx=p[0]-ax,ty=p[1]-ay,tz=p[2]-az,u=(tx*px+ty*py+tz*pz)*iv;if(u<0||u>1)continue;
+   const qx=ty*e1z-tz*e1y,qy=tz*e1x-tx*e1z,qz=tx*e1y-ty*e1x,v=(d[0]*qx+d[1]*qy+d[2]*qz)*iv;if(v<0||u+v>1)continue;const s=(e2x*qx+e2y*qy+e2z*qz)*iv;if(s>1e-7&&s<best)best=s}return best}
+ const fr=g.fr,out=[],Ts=[],stp=N>600?2:1;
+ for(let i=0;i<N;i+=stp){const r=R(i),t=nz(sub(R(i+1),R(i-1)));let Y=fr?nz([fr.Y[3*i],fr.Y[3*i+1],fr.Y[3*i+2]]):nz(cr(t,Math.abs(t[2])<.9?[0,0,1]:[1,0,0]));Y=nz(sub(Y,t.map(x=>x*dot(Y,t))));const X=cr(t,Y);
+  let p=g.H?r.map((x,q)=>x+Y[q]*k*g.H[i]/2):r.slice();const T=near(p);
+  for(const A of[Y,X,Y,X,nz(Y.map((y,q)=>y+X[q])),nz(Y.map((y,q)=>y-X[q]))]){const a=cast(p,A,T),b=cast(p,A.map(x=>-x),T);if(a<1e9&&b<1e9){const m=(a-b)/2;p=p.map((x,q)=>x+A[q]*m)}}
+  out.push(p);Ts.push(T)}
+ // light smoothing, kept only where the smoothed point is still between its walls
+ const inside=(p,T)=>{for(const A of[[1,0,0],[0,1,0],[0,0,1]]){const a=cast(p,A,T),b=cast(p,A.map(x=>-x),T);if(a>=1e9||b>=1e9)return false}return true};
+ const n=out.length,S=out.map((p,i)=>{const a=[0,0,0];for(let d=-1;d<=1;d++){const q=out[(i+d+n)%n];a[0]+=q[0]/3;a[1]+=q[1]/3;a[2]+=q[2]/3}return inside(a,Ts[i])?a:p});return S}
 function rideMod(){const c=st.sys[st.cur];return c&&c.on?c:st.sys.find(o=>o.on)}
 function ridePath(o,ins){const key=[o.type,o.vid,o.p&&o.p.join(),o.sub?o.sub.length:0,ins?1:0].join("|"),slot=ins?"_rideIn":"_ride";if(o[slot]&&o[slot].key==key)return o[slot];let pts=[],nv=null,up=null,lift=0,aim=null;
  const sz=Math.hypot(o.bb[1]-o.bb[0],o.bb[3]-o.bb[2],o.bb[5]-o.bb[4])||1;
