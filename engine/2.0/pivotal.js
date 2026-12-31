@@ -1127,22 +1127,34 @@ if(PIECE){(function(){const Q=PIECE,esc=v=>String(v??"").replace(/[&<>"]/g,c=>({
  const DLN={png:"Image · PNG, 2160 px",stl:"3D print file · STL",obj:"3D model with colour · OBJ",glb:"3D and AR model · GLB",usdz:"AR model · USDZ"};
  function files(){const m=cur(),dl=(m.dl||[]).filter(k=>DLN[k]),nm=expTag(Q.name)+"_"+expTag(m.title||"model")+(m.edition?"_"+expTag(m.edition):"");
   dlg('<h3>'+esc(m.title||Q.name)+'</h3>'+(m.note?'<p class="pnote">'+esc(m.note)+'</p>':'')+
-   (dl.length?'<div class="pdl">'+dlOrder(dl).map(k=>'<button class="btn" data-k="'+k+'"'+(DLS[k]?' style="display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 14px"':'')+'>'+(DLS[k]?'<span>'+DLN[k]+(dlBest(k)?' <b style="font-size:11px;font-weight:700;color:#fff;background:#ED1651;border-radius:999px;padding:2px 7px;margin-left:4px;vertical-align:1px">Best for this phone</b>':'')+'</span><small style="font-weight:400;font-size:12px;opacity:.7">'+DLS[k]+'</small>':DLN[k])+'</button>').join("")+'</div>':'<p class="pnote">No files are offered for this model.</p>')+
+   (dl.length?'<div class="pdl">'+dlOrder(dl).map(k=>'<button class="btn" data-k="'+k+'"'+(DLS[k]?' style="display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 14px"':'')+'>'+(DLS[k]?'<span>'+(k=="glb"&&ANDROID&&m.ar?"View in AR":DLN[k])+(dlBest(k)?' <b style="font-size:11px;font-weight:700;color:#fff;background:#ED1651;border-radius:999px;padding:2px 7px;margin-left:4px;vertical-align:1px">Best for this phone</b>':'')+'</span><small style="font-weight:400;font-size:12px;opacity:.7">'+(k=="glb"&&ANDROID&&m.ar?"Place it in your room with this phone":DLS[k])+'</small>':DLN[k])+'</button>').join("")+'</div>':'<p class="pnote">No files are offered for this model.</p>')+
    (Q.licence?'<p class="plic">'+esc(Q.licence)+'</p>':'')+'<small class="pver">Pivotal engine '+esc(Q.engine||PVT_ENGINE)+'</small>');
-  document.querySelectorAll(".pdl .btn").forEach(b=>b.onclick=async()=>{const k=b.dataset.k,u=(((ph/TAU)%1)+1)%1;b.disabled=true;toast("Preparing "+DLN[k].split(" · ")[0].toLowerCase()+"…");await new Promise(r=>setTimeout(r,30));
+  document.querySelectorAll(".pdl .btn").forEach(b=>b.onclick=async()=>{const k=b.dataset.k;if(k=="glb"&&ANDROID&&m.ar)return arAndroid(new URL(m.ar,location.href).href,nm+".glb");const u=(((ph/TAU)%1)+1)%1;b.disabled=true;toast("Preparing "+DLN[k].split(" · ")[0].toLowerCase()+"…");await new Promise(r=>setTimeout(r,30));
    try{let d;if(k=="png"){const F=frameRect(),a=F.w/F.h,L=2160,w=Math.round(a>=1?L:L*a),h=Math.round(a>=1?L/a:L);d=await snap(w,h,false,"image/png");const fn=nm+"_"+String(Math.round(u*10000)).padStart(4,"0")+".png";
      if(TOUCH&&navigator.canShare){const f=new File([d],fn,{type:"image/png"});if(navigator.canShare({files:[f]})){await photo(f);b.disabled=false;return}}await saveFile(fn,d)}
     else if(k=="usdz"&&IOS){rebuildPipes(true);d=await usdz();arOpen(d,nm+".usdz")}
-    else if(k=="glb"&&ANDROID&&m.ar){arAndroid(new URL(m.ar,location.href).href,nm+".glb")}
     else{rebuildPipes(true);d=k=="stl"?stl(1):k=="obj"?obj(1):k=="glb"?await glb():await usdz();await saveFile(nm+"."+k,d)}}catch(e){toast("Could not make that file")}b.disabled=false})}
  // phones: images go to the share sheet ("Save Image" puts them in Photos); iPhone/iPad open USDZ straight in AR Quick Look
- const TOUCH=matchMedia("(pointer:coarse)").matches,ANDROID=/Android/i.test(navigator.userAgent);
+ const TOUCH=matchMedia("(pointer:coarse)").matches,UA=navigator.userAgent,
+  // "Desktop site" on an Android phone hides the word Android, so a touch-first Linux browser counts too
+  ANDROID=/Android/i.test(UA)||(/X11; Linux/.test(UA)&&navigator.maxTouchPoints>0&&TOUCH),
+  // Firefox and the browsers inside apps such as Instagram often cannot hand a model to Scene Viewer
+  NOSV=/Firefox|; wv\)|FBAN|FBAV|Instagram|LinkedInApp/i.test(UA),NOAR="#no-ar";
  // which AR file suits which phone: USDZ is Apple's (AR Quick Look), GLB is Android's (Scene Viewer) and the common 3D format elsewhere
  const DLS={usdz:"Best for iPhone and iPad · opens in AR",glb:"Best for Android phones · opens in AR. Also opens in Blender and most 3D apps"},
   dlBest=k=>(IOS&&k=="usdz")||(ANDROID&&k=="glb"),dlOrder=dl=>{const a=dl.filter(k=>k!="usdz"&&k!="glb"),r=(IOS?["usdz","glb"]:["glb","usdz"]).filter(k=>dl.includes(k));return TOUCH?[...r,...a]:[...a,...r]};
- function arAndroid(f,fn){const t=cur().title||Q.name,u="intent://arvr.google.com/scene-viewer/1.0?file="+encodeURIComponent(f)+"&mode=ar_preferred&title="+encodeURIComponent(t)+"#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url="+encodeURIComponent(location.href)+";end;";
-  location.href=u;
-  dlg('<h3>See '+esc(t)+' in your space</h3><p class="pnote">If AR did not open, tap below. Move your phone slowly to find a surface.</p><div class="pdl"><a class="btn" href="'+u+'" style="display:flex;align-items:center;text-decoration:none;color:inherit;font-weight:700">View in AR</a><a class="btn" href="'+esc(f)+'" download="'+esc(fn)+'" style="display:flex;align-items:center;text-decoration:none;color:inherit">Save the GLB file</a></div>')}
+ function arAndroid(f,fn){const t=cur().title||Q.name,pg=location.href.split("#")[0],bs='style="display:flex;align-items:center;text-decoration:none;color:inherit;font-weight:700"',
+   save='<a class="btn" href="'+esc(f)+'" download="'+esc(fn)+'" style="display:flex;align-items:center;text-decoration:none;color:inherit">Download the 3D file (needs a 3D app)</a>',
+   chrome=why=>{dlg('<h3>Open in Chrome for AR</h3><p class="pnote">'+why+'</p><div class="pdl"><a class="btn" id="pchr" href="intent://'+esc(pg.replace(/^https?:\/\//,""))+'#Intent;scheme=https;package=com.android.chrome;end;" '+bs+'>Open in Chrome</a><button class="btn" id="pcopy">Copy the link</button>'+save+'</div>');
+    $("#pcopy").onclick=()=>navigator.clipboard.writeText(pg).then(()=>toast("Link copied"),()=>toast(pg))};
+  if(NOSV)return chrome("This browser can't open AR. Open this page in Chrome, then tap Files and View in AR.");
+  // 1.2 is the address Google's own model-viewer uses; if the viewer is missing, the phone comes back here with #no-ar
+  const u="intent://arvr.google.com/scene-viewer/1.2?mode=ar_preferred&title="+encodeURIComponent(t)+"&file="+encodeURIComponent(f)+"#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url="+encodeURIComponent(pg+NOAR)+";end;";
+  if(!arAndroid.on){arAndroid.on=1;addEventListener("hashchange",()=>{if(location.hash==NOAR){history.replaceState(null,"",pg);noViewer()}})}
+  dlg('<h3>See '+esc(t)+' in your space</h3><p class="pnote">If AR did not open, tap below. Move your phone slowly to find a surface.</p><div class="pdl"><a class="btn" id="parv" href="'+esc(u)+'" '+bs+'>View in AR</a>'+save+'</div>');
+  $("#parv").click()}
+ function noViewer(){dlg('<h3>AR did not open</h3><p class="pnote">Android opens AR with the Google app. Update Google and Google Play Services for AR in the Play Store, then try again. Some phones do not support AR.</p><div class="pdl"><a class="btn" href="https://play.google.com/store/apps/details?id=com.google.android.googlequicksearchbox" style="display:flex;align-items:center;text-decoration:none;color:inherit;font-weight:700">Update the Google app</a><a class="btn" href="https://play.google.com/store/apps/details?id=com.google.ar.core" style="display:flex;align-items:center;text-decoration:none;color:inherit">Update Google Play Services for AR</a></div>')}
+ if(location.hash==NOAR){history.replaceState(null,"",location.href.split("#")[0]);setTimeout(noViewer,600)}
  async function photo(f){const share=()=>navigator.share({files:[f]});
   try{await share();return}catch(e){if(e&&e.name=="AbortError")return}
   const u=URL.createObjectURL(f);dlg('<h3>Your image is ready</h3><img src="'+u+'" alt="" style="display:block;width:100%;max-height:52vh;object-fit:contain;border-radius:10px;margin:4px 0 12px;background:#0000000d"><div class="pdl"><button class="btn" id="psave">Save to Photos</button></div><p class="pnote" style="margin-top:10px">Tap Save to Photos, then choose Save Image. You can also press and hold the picture.</p>');
