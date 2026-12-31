@@ -568,15 +568,23 @@ function ply(uf){const{out}=mesh(uf);let nv=0,nf=0;const T3=out.map(m=>{const I=
  const hb=new TextEncoder().encode("ply\nformat binary_little_endian 1.0\ncomment Pivotal attractor pipes with vertex colours\nelement vertex "+nv+"\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nelement face "+nf+"\nproperty list uchar uint vertex_indices\nend_header\n"),buf=new ArrayBuffer(hb.length+nv*15+nf*13),u=new Uint8Array(buf),dv=new DataView(buf);u.set(hb);let w=hb.length;
  out.forEach(m=>{const C=m.C;for(let i=0;i<m.P.length;i+=3){dv.setFloat32(w,m.P[i],true);dv.setFloat32(w+4,m.P[i+1],true);dv.setFloat32(w+8,m.P[i+2],true);u[w+12]=Math.round(C[i]*255);u[w+13]=Math.round(C[i+1]*255);u[w+14]=Math.round(C[i+2]*255);w+=15}});
  let base=0;out.forEach((m,k)=>{const I=T3[k];for(let t=0;t<I.length;t+=3){u[w]=3;dv.setUint32(w+1,I[t]+base,true);dv.setUint32(w+5,I[t+1]+base,true);dv.setUint32(w+9,I[t+2]+base,true);w+=13}base+=m.P.length/3});return buf}
-function glb(){const{out}=mesh(.001),bufs=[],views=[],acc=[],prims=[];let off=0;
- const add=(ta,target,type,ct,count,mm)=>{views.push({buffer:0,byteOffset:off,byteLength:ta.byteLength,target});bufs.push(ta);off+=ta.byteLength;const a={bufferView:views.length-1,componentType:ct,count,type};if(mm){a.min=mm[0];a.max=mm[1]}acc.push(a);return acc.length-1};
- out.forEach(m=>{const nv=m.P.length/3,N=new Float32Array(m.P.length),C=new Float32Array(m.P.length),lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
-  for(let i=0;i<nv;i++){const x=m.N[3*i],y=m.N[3*i+1],z=m.N[3*i+2],l=Math.hypot(x,y,z)||1;N[3*i]=x/l;N[3*i+1]=y/l;N[3*i+2]=z/l;C[3*i]=lin(m.C[3*i]);C[3*i+1]=lin(m.C[3*i+1]);C[3*i+2]=lin(m.C[3*i+2]);for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],m.P[3*i+k]);hi[k]=Math.max(hi[k],m.P[3*i+k])}}
-  const I=tris(m);prims.push({attributes:{POSITION:add(m.P,34962,"VEC3",5126,nv,[lo,hi]),NORMAL:add(N,34962,"VEC3",5126,nv),COLOR_0:add(C,34962,"VEC3",5126,nv)},indices:add(I,34963,"SCALAR",5125,I.length),material:prims.length,mode:4})});
- const js={asset:{version:"2.0",generator:"Pivotal Attractors"},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:prims}],materials:out.map(m=>({pbrMetallicRoughness:{baseColorFactor:[1,1,1,Math.min(1,m.op)],metallicFactor:0,roughnessFactor:m.rough},alphaMode:m.op<.999?"BLEND":"OPAQUE",doubleSided:true})),buffers:[{byteLength:off}],bufferViews:views,accessors:acc};
- let jb=new TextEncoder().encode(JSON.stringify(js));const jp=(4-jb.length%4)%4,jt=new Uint8Array(jb.length+jp).fill(32);jt.set(jb);
- const tot=12+8+jt.length+8+off,buf=new ArrayBuffer(tot),dv=new DataView(buf),u=new Uint8Array(buf);dv.setUint32(0,0x46546C67,true);dv.setUint32(4,2,true);dv.setUint32(8,tot,true);dv.setUint32(12,jt.length,true);dv.setUint32(16,0x4E4F534A,true);u.set(jt,20);
- let w=20+jt.length;dv.setUint32(w,off,true);dv.setUint32(w+4,0x004E4942,true);w+=8;bufs.forEach(b=>{u.set(new Uint8Array(b.buffer,b.byteOffset,b.byteLength),w);w+=b.byteLength});return buf}
+// GLB: gradients are baked into a small ramp texture mapped by UV (like the USDZ), so colour survives in every viewer and in Android AR (Scene Viewer); solid colours go on the material
+async function glb(low=false){const{out}=mesh(.001,low),bufs=[],views=[],acc=[],prims=[],mats=[],imgs=[],texs=[];let off=0;
+ const view=(ta,target)=>{const p=(4-off%4)%4;if(p){bufs.push(new Uint8Array(p));off+=p}const v={buffer:0,byteOffset:off,byteLength:ta.byteLength};if(target)v.target=target;views.push(v);bufs.push(ta instanceof ArrayBuffer?new Uint8Array(ta):ta);off+=ta.byteLength;return views.length-1};
+ const add=(ta,target,type,ct,count,mm)=>{const a={bufferView:view(ta,target),componentType:ct,count,type};if(mm){a.min=mm[0];a.max=mm[1]}acc.push(a);return acc.length-1};
+ for(const m of out){const nv=m.P.length/3,N=new Float32Array(m.P.length),lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
+  for(let i=0;i<nv;i++){const x=m.N[3*i],y=m.N[3*i+1],z=m.N[3*i+2],l=Math.hypot(x,y,z)||1;N[3*i]=x/l;N[3*i+1]=y/l;N[3*i+2]=z/l;for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],m.P[3*i+k]);hi[k]=Math.max(hi[k],m.P[3*i+k])}}
+  const I=tris(m),at={POSITION:add(m.P,34962,"VEC3",5126,nv,[lo,hi]),NORMAL:add(N,34962,"VEC3",5126,nv)},op=Math.min(1,m.op),pbr={metallicFactor:0,roughnessFactor:m.rough};
+  if(m.grad){const uv=new Float32Array(nv*2);for(let i=0;i<nv;i++){uv[2*i]=Math.max(.002,Math.min(.998,m.T[i]));uv[2*i+1]=.5}at.TEXCOORD_0=add(uv,34962,"VEC2",5126,nv);
+   imgs.push({bufferView:view(new Uint8Array(await rampPng(m))),mimeType:"image/png"});texs.push({source:imgs.length-1,sampler:0});pbr.baseColorTexture={index:texs.length-1};pbr.baseColorFactor=[1,1,1,op]}
+  else pbr.baseColorFactor=[lin(m.cs[0][0]),lin(m.cs[0][1]),lin(m.cs[0][2]),op];
+  mats.push({name:m.name,pbrMetallicRoughness:pbr,alphaMode:op<.999?"BLEND":"OPAQUE",doubleSided:true});
+  prims.push({attributes:at,indices:add(I,34963,"SCALAR",5125,I.length),material:mats.length-1,mode:4})}
+ const js={asset:{version:"2.0",generator:"Pivotal"},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0,rotation:[-Math.SQRT1_2,0,0,Math.SQRT1_2]}],meshes:[{primitives:prims}],materials:mats,buffers:[{byteLength:off}],bufferViews:views,accessors:acc};
+ if(imgs.length){js.images=imgs;js.textures=texs;js.samplers=[{magFilter:9729,minFilter:9729,wrapS:33071,wrapT:33071}]}
+ let jb=new TextEncoder().encode(JSON.stringify(js));const jp=(4-jb.length%4)%4,jt=new Uint8Array(jb.length+jp).fill(32);jt.set(jb);const bp=(4-off%4)%4,bl=off+bp;
+ const tot=12+8+jt.length+8+bl,buf=new ArrayBuffer(tot),dv=new DataView(buf),u=new Uint8Array(buf);dv.setUint32(0,0x46546C67,true);dv.setUint32(4,2,true);dv.setUint32(8,tot,true);dv.setUint32(12,jt.length,true);dv.setUint32(16,0x4E4F534A,true);u.set(jt,20);
+ let w=20+jt.length;dv.setUint32(w,bl,true);dv.setUint32(w+4,0x004E4942,true);w+=8;bufs.forEach(b=>{u.set(b instanceof Uint8Array?b:new Uint8Array(b.buffer,b.byteOffset,b.byteLength),w);w+=b.byteLength});return buf}
 // USDZ for AR Quick Look: Quick Look does not read vertex colours, so each gradient is baked into a small ramp texture and mapped by UV; solid colours, opacity and shine go on each mesh's own material
 async function rampPng(m){const W=256,cv2=document.createElement("canvas");cv2.width=W;cv2.height=4;const x=cv2.getContext("2d"),im=x.createImageData(W,4);
  for(let i=0;i<W;i++){const c=rampJ(m.cs,m.gn,(i+.5)/W);for(let r=0;r<4;r++){const p=4*(r*W+i);im.data[p]=Math.round(c[0]*255);im.data[p+1]=Math.round(c[1]*255);im.data[p+2]=Math.round(c[2]*255);im.data[p+3]=255}}
@@ -609,7 +617,7 @@ function modelDlg(){clearTimeout(pipeT);rebuildPipes(true);const ios=/iPhone|iPa
  const nm=e=>"pivotal_"+dstr()+e;
  if(ios)$("#ar").onclick=async()=>{const b=new Blob([await usdz()],{type:"model/vnd.usdz+zip"}),a=document.createElement("a");a.rel="ar";a.href=URL.createObjectURL(b);a.appendChild(document.createElement("img"));document.body.appendChild(a);a.click();a.remove();toast("If AR does not open, download the USDZ and open it from Files")};
  $("#go").onclick=async()=>{const uf=$("#fun").value=="in"?1/IN:1,f=[];toast("Building model…");await new Promise(r=>setTimeout(r,30));
-  if($("#mfs").checked)f.push([nm(".stl"),stl(uf)]);if($("#mfo").checked)f.push([nm(".obj"),obj(uf)]);if($("#mfp").checked)f.push([nm(".ply"),ply(uf)]);if($("#mfg").checked)f.push([nm(".glb"),glb()]);if($("#mfu").checked)f.push([nm(".usdz"),await usdz()]);
+  if($("#mfs").checked)f.push([nm(".stl"),stl(uf)]);if($("#mfo").checked)f.push([nm(".obj"),obj(uf)]);if($("#mfp").checked)f.push([nm(".ply"),ply(uf)]);if($("#mfg").checked)f.push([nm(".glb"),await glb()]);if($("#mfu").checked)f.push([nm(".usdz"),await usdz()]);
   if(!f.length)return;const ok=f.length>1?await saveFile(nm("_model.zip"),zip(f)):await saveFile(f[0][0],f[0][1]);if(ok){$("#dlg").hidden=true;ach("dm")}}}
 ["psize","psamp","psides","psm","pfloor"].forEach(k=>$("#"+k).addEventListener("input",e=>{st[k]=+e.target.value*(k=="psize"&&st.units=="in"?IN:1);rvs();schedPipes();dirty=true}));
 $("#sm").onclick=modelDlg;
@@ -1057,18 +1065,25 @@ if(PIECE){(function(){const Q=PIECE,esc=v=>String(v??"").replace(/[&<>"]/g,c=>({
  const cur=()=>M[mi],curAn=()=>Object.keys(st.an).find(k=>st.an[k]);
  const pl=()=>{const b=$("#pplay");if(!b)return;const a=!!curAn(),r=$("#pph");b.style.display=a?"":"none";if(r)r.style.display=a?"":"none";b.textContent=st.play?"Pause":"Play";b.setAttribute("aria-label",st.play?"Pause":"Play")};
  const start=()=>{const m=cur();try{applyState(m.state)}catch(e){}measure();st.an={...(m.an||{})};st.asp=m.asp||1;ph=0;syncAn();rebuildPipes(true);dirty=true};
- const DLN={png:"Image · PNG, 2160 px",stl:"3D print file · STL",obj:"3D model with colour · OBJ",glb:"3D model · GLB",usdz:"AR model · USDZ"};
+ const DLN={png:"Image · PNG, 2160 px",stl:"3D print file · STL",obj:"3D model with colour · OBJ",glb:"3D and AR model · GLB",usdz:"AR model · USDZ"};
  function files(){const m=cur(),dl=(m.dl||[]).filter(k=>DLN[k]),nm=expTag(Q.name)+"_"+expTag(m.title||"model")+(m.edition?"_"+expTag(m.edition):"");
   dlg('<h3>'+esc(m.title||Q.name)+'</h3>'+(m.note?'<p class="pnote">'+esc(m.note)+'</p>':'')+
-   (dl.length?'<div class="pdl">'+dl.map(k=>'<button class="btn" data-k="'+k+'">'+DLN[k]+'</button>').join("")+'</div>':'<p class="pnote">No files are offered for this model.</p>')+
+   (dl.length?'<div class="pdl">'+dlOrder(dl).map(k=>'<button class="btn" data-k="'+k+'"'+(DLS[k]?' style="display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 14px"':'')+'>'+(DLS[k]?'<span>'+DLN[k]+(dlBest(k)?' <b style="font-size:11px;font-weight:700;color:#fff;background:#ED1651;border-radius:999px;padding:2px 7px;margin-left:4px;vertical-align:1px">Best for this phone</b>':'')+'</span><small style="font-weight:400;font-size:12px;opacity:.7">'+DLS[k]+'</small>':DLN[k])+'</button>').join("")+'</div>':'<p class="pnote">No files are offered for this model.</p>')+
    (Q.licence?'<p class="plic">'+esc(Q.licence)+'</p>':'')+'<small class="pver">Pivotal engine '+esc(Q.engine||PVT_ENGINE)+'</small>');
   document.querySelectorAll(".pdl .btn").forEach(b=>b.onclick=async()=>{const k=b.dataset.k,u=(((ph/TAU)%1)+1)%1;b.disabled=true;toast("Preparing "+DLN[k].split(" · ")[0].toLowerCase()+"…");await new Promise(r=>setTimeout(r,30));
    try{let d;if(k=="png"){const F=frameRect(),a=F.w/F.h,L=2160,w=Math.round(a>=1?L:L*a),h=Math.round(a>=1?L/a:L);d=await snap(w,h,false,"image/png");const fn=nm+"_"+String(Math.round(u*10000)).padStart(4,"0")+".png";
      if(TOUCH&&navigator.canShare){const f=new File([d],fn,{type:"image/png"});if(navigator.canShare({files:[f]})){await photo(f);b.disabled=false;return}}await saveFile(fn,d)}
     else if(k=="usdz"&&IOS){rebuildPipes(true);d=await usdz();arOpen(d,nm+".usdz")}
-    else{rebuildPipes(true);d=k=="stl"?stl(1):k=="obj"?obj(1):k=="glb"?glb():await usdz();await saveFile(nm+"."+k,d)}}catch(e){toast("Could not make that file")}b.disabled=false})}
+    else if(k=="glb"&&ANDROID&&m.ar){arAndroid(new URL(m.ar,location.href).href,nm+".glb")}
+    else{rebuildPipes(true);d=k=="stl"?stl(1):k=="obj"?obj(1):k=="glb"?await glb():await usdz();await saveFile(nm+"."+k,d)}}catch(e){toast("Could not make that file")}b.disabled=false})}
  // phones: images go to the share sheet ("Save Image" puts them in Photos); iPhone/iPad open USDZ straight in AR Quick Look
- const TOUCH=matchMedia("(pointer:coarse)").matches;
+ const TOUCH=matchMedia("(pointer:coarse)").matches,ANDROID=/Android/i.test(navigator.userAgent);
+ // which AR file suits which phone: USDZ is Apple's (AR Quick Look), GLB is Android's (Scene Viewer) and the common 3D format elsewhere
+ const DLS={usdz:"Best for iPhone and iPad · opens in AR",glb:"Best for Android phones · opens in AR. Also opens in Blender and most 3D apps"},
+  dlBest=k=>(IOS&&k=="usdz")||(ANDROID&&k=="glb"),dlOrder=dl=>{const a=dl.filter(k=>k!="usdz"&&k!="glb"),r=(IOS?["usdz","glb"]:["glb","usdz"]).filter(k=>dl.includes(k));return TOUCH?[...r,...a]:[...a,...r]};
+ function arAndroid(f,fn){const t=cur().title||Q.name,u="intent://arvr.google.com/scene-viewer/1.0?file="+encodeURIComponent(f)+"&mode=ar_preferred&title="+encodeURIComponent(t)+"#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url="+encodeURIComponent(location.href)+";end;";
+  location.href=u;
+  dlg('<h3>See '+esc(t)+' in your space</h3><p class="pnote">If AR did not open, tap below. Move your phone slowly to find a surface.</p><div class="pdl"><a class="btn" href="'+u+'" style="display:flex;align-items:center;text-decoration:none;color:inherit;font-weight:700">View in AR</a><a class="btn" href="'+esc(f)+'" download="'+esc(fn)+'" style="display:flex;align-items:center;text-decoration:none;color:inherit">Save the GLB file</a></div>')}
  async function photo(f){const share=()=>navigator.share({files:[f]});
   try{await share();return}catch(e){if(e&&e.name=="AbortError")return}
   const u=URL.createObjectURL(f);dlg('<h3>Your image is ready</h3><img src="'+u+'" alt="" style="display:block;width:100%;max-height:52vh;object-fit:contain;border-radius:10px;margin:4px 0 12px;background:#0000000d"><div class="pdl"><button class="btn" id="psave">Save to Photos</button></div><p class="pnote" style="margin-top:10px">Tap Save to Photos, then choose Save Image. You can also press and hold the picture.</p>');
