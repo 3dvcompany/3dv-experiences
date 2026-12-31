@@ -1055,7 +1055,7 @@ if(PIECE){(function(){const Q=PIECE,esc=v=>String(v??"").replace(/[&<>"]/g,c=>({
  const bar=document.createElement("div");bar.id="pbar";document.body.appendChild(bar);
  const okList=(lst,all)=>lst=="all"||lst===true?all:Array.isArray(lst)?all.filter(x=>lst.includes(x)):[];
  const cur=()=>M[mi],curAn=()=>Object.keys(st.an).find(k=>st.an[k]);
- const pl=()=>{const b=$("#pplay");if(!b)return;b.textContent=st.play?"Pause":"Play";b.setAttribute("aria-label",st.play?"Pause":"Play")};
+ const pl=()=>{const b=$("#pplay");if(!b)return;const a=!!curAn(),r=$("#pph");b.style.display=a?"":"none";if(r)r.style.display=a?"":"none";b.textContent=st.play?"Pause":"Play";b.setAttribute("aria-label",st.play?"Pause":"Play")};
  const start=()=>{const m=cur();try{applyState(m.state)}catch(e){}measure();st.an={...(m.an||{})};st.asp=m.asp||1;ph=0;syncAn();rebuildPipes(true);dirty=true};
  const DLN={png:"Image · PNG, 2160 px",stl:"3D print file · STL",obj:"3D model with colour · OBJ",glb:"3D model · GLB",usdz:"AR model · USDZ"};
  function files(){const m=cur(),dl=(m.dl||[]).filter(k=>DLN[k]),nm=expTag(Q.name)+"_"+expTag(m.title||"model")+(m.edition?"_"+expTag(m.edition):"");
