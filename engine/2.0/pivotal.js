@@ -869,12 +869,26 @@ $("#slot").addEventListener("click",e=>{const o=st.sys[st.cur];if(!o||!T[o.type]
  if(sg)setLu(o,+sg.parentNode.dataset.lk,+sg.dataset.lv);else if(b){const k=b.dataset.lvv;setLu(o,0,k=="r"?1+Math.floor(Math.random()*9999):o.p[0]+ +k)}});
 $("#slot").addEventListener("change",e=>{const o=st.sys[st.cur];if(e.target.id=="lvn"&&o&&T[o.type].lu)setLu(o,0,+e.target.value)});
 // ---- Ride: the camera travels along the model's own path and loops seamlessly ----
+// Ride inside: the true centre line, found by slicing the model's own mesh at every rail point and taking the middle of each section
+function secCenters(o,rail){const pm=o.pm||(o.sub&&o.sub[0]&&o.sub[0].pm);if(!pm||!pm.vb)return null;const vb=pm.vb,nv=vb.length/7,N=rail.length/3;if(N<4||!nv)return null;
+ const R=i=>[rail[3*((i+N)%N)],rail[3*((i+N)%N)+1],rail[3*((i+N)%N)+2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],nz=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)},cr=(u,v)=>[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+ let L=0;for(let i=1;i<N;i++)L+=Math.hypot(...sub(R(i),R(i-1)));const sp=L/(N-1);
+ // section size: from the model's own widths where it has them, else from how far the mesh sits from the rail
+ let rad=0;if(o.eg&&o.eg.W){const k=o.eg.k||1;for(let i=0;i<o.eg.W.length;i++)rad=Math.max(rad,k*Math.hypot(o.eg.W[i]/2,o.eg.H[i]))}if(!rad)rad=(o.eg&&o.eg.dia)||sp*8;rad*=1.35;
+ const cs=rad,G=new Map(),key=(x,y,z)=>x+","+y+","+z;for(let j=0;j<nv;j++){const k=key(Math.floor(vb[7*j]/cs),Math.floor(vb[7*j+1]/cs),Math.floor(vb[7*j+2]/cs));let a=G.get(k);if(!a)G.set(k,a=[]);a.push(j)}
+ const out=[];for(let i=0;i<N;i++){const r=R(i),t=nz(sub(R(i+1),R(i-1))),ax=nz(cr(t,Math.abs(t[2])<.9?[0,0,1]:[1,0,0])),ay=cr(t,ax);let best=null;
+  for(const h of[.6,1.5,4]){let n=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;const gx=Math.floor(r[0]/cs),gy=Math.floor(r[1]/cs),gz=Math.floor(r[2]/cs);
+   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++){const L2=G.get(key(gx+a,gy+b,gz+c));if(!L2)continue;for(const j of L2){const d=[vb[7*j]-r[0],vb[7*j+1]-r[1],vb[7*j+2]-r[2]];if(Math.abs(dot(d,t))>h*sp||Math.hypot(...d)>rad)continue;const px=dot(d,ax),py=dot(d,ay);x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);n++}}
+   if(n>=6){const mx=(x0+x1)/2,my=(y0+y1)/2;best=[0,1,2].map(q=>r[q]+ax[q]*mx+ay[q]*my);break}}
+  out.push(best||r)}
+ // smooth out the small steps between neighbouring sections
+ const S=out.map((_,i)=>{const a=[0,0,0];for(let d=-3;d<=3;d++){const p=out[(i+d+N)%N];a[0]+=p[0];a[1]+=p[1];a[2]+=p[2]}return a.map(x=>x/7)});return S}
 function rideMod(){const c=st.sys[st.cur];return c&&c.on?c:st.sys.find(o=>o.on)}
 function ridePath(o,ins){const key=[o.type,o.vid,o.p&&o.p.join(),o.sub?o.sub.length:0,ins?1:0].join("|"),slot=ins?"_rideIn":"_ride";if(o[slot]&&o[slot].key==key)return o[slot];let pts=[],nv=null,up=null,lift=0,aim=null;
  const sz=Math.hypot(o.bb[1]-o.bb[0],o.bb[3]-o.bb[2],o.bb[5]-o.bb[4])||1;
  if(o.eg&&o.eg.dah){const g=o.eg.g,rh=Math.max(o.bb[1]-o.bb[0],o.bb[3]-o.bb[2])/2;for(let i=0;i<360;i++){const a=2*Math.PI*i/360;pts.push([g.hc[0]+1.15*rh*Math.cos(a),g.hc[1]+1.15*rh*Math.sin(a),g.hc[2]+.18*rh+.2*rh*Math.sin(2*a)])}up=[0,0,1];aim=[...g.hc]}
- else if(o.eg&&o.eg.lu){const r=o.eg.rail;for(let i=0;i<r.length;i+=3)pts.push([r[i],r[i+1],r[i+2]]);lift=ins?0:o.eg.dia*1.05}
- else if(o.eg&&o.eg.fr){const g=o.eg,N=g.rail.length/3,k=g.k,fr=g.fr;nv=[];let hm=0;for(let i=0;i<N;i++){const X=[0,1,2].map(c=>fr.X[3*i+c]),Y=[0,1,2].map(c=>fr.Y[3*i+c]);pts.push(ins?[0,1,2].map(c=>g.rail[3*i+c]+k*g.H[i]/2*Y[c]):[0,1,2].map(c=>g.rail[3*i+c]+k*(g.W[i]/2*X[c]+g.H[i]*Y[c])));nv.push(Y);hm=Math.max(hm,g.H[i]*k,g.W[i]*k*.3)}lift=ins?0:hm*1.3}
+ else if(o.eg&&o.eg.lu){const r=o.eg.rail,C=ins&&secCenters(o,r);if(C)pts=C;else for(let i=0;i<r.length;i+=3)pts.push([r[i],r[i+1],r[i+2]]);lift=ins?0:o.eg.dia*1.05}
+ else if(o.eg&&o.eg.fr){const g=o.eg,N=g.rail.length/3,k=g.k,fr=g.fr;nv=[];let hm=0;for(let i=0;i<N;i++){const X=[0,1,2].map(c=>fr.X[3*i+c]),Y=[0,1,2].map(c=>fr.Y[3*i+c]);pts.push([0,1,2].map(c=>g.rail[3*i+c]+k*(g.W[i]/2*X[c]+g.H[i]*Y[c])));nv.push(Y);hm=Math.max(hm,g.H[i]*k,g.W[i]*k*.3)}lift=hm*1.3;if(ins){const C=secCenters(o,g.rail);if(C)pts=C;lift=0}}
  else{const a=o.sm||o.raw||(o.sub&&o.sub[0]&&o.sub[0].raw);if(!a)return null;const n=a.length/3,P=i=>[a[3*i],a[3*i+1],a[3*i+2]];let i0=Math.floor(n*.3),Ls=0;const tgt=sz*2.2;pts.push(P(i0));
   for(let i=i0+1;i<n&&Ls<tgt;i++){const q=P(i),l=pts[pts.length-1];Ls+=Math.hypot(q[0]-l[0],q[1]-l[1],q[2]-l[2]);pts.push(q)}
   const A=pts[pts.length-1],B=pts[0],tA=A.map((x,k)=>x-pts[pts.length-2][k]),tB=pts[1].map((x,k)=>x-B[k]),la=Math.hypot(...tA)||1,lb=Math.hypot(...tB)||1,gap=Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2]),m=Math.max(8,Math.round(pts.length*gap/(Ls||1)));
